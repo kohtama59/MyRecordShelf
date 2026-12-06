@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Record Shelf v6.8</title>
-  <link rel="stylesheet" href="style.css?v=6.8" />
+  <title>コレタナ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=WDXL+Lubrifont+JP+N&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=6.9" />
 </head>
 <body>
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-row">
         <div class="brand">
-          <h1>My Record Shelf <span class="version-badge">v6.8</span></h1>
+          <h1><span class="brand-name">コレタナ</span> <span class="version-badge">v6.9</span></h1>
           <span class="subtitle">Local Music Collection</span>
         </div>
         <button id="menuModalBtn" class="menu-modal-btn" type="button" aria-label="メニューを開く">
@@ -35,8 +38,6 @@
         </div>
 
         <button id="openServiceModalBtn" class="btn-ghost" type="button" title="再生先サービスの追加・管理">再生先設定</button>
-        <button id="toggleSearchPanelBtn" class="btn-accent" type="button" aria-expanded="true">検索を閉じる</button>
-        <button id="addShelfBtn" class="btn-primary" type="button">＋ 新しい棚を追加</button>
         <button id="openBackupModalBtn" class="btn-secondary" type="button">データ入出力・DB削除</button>
         <button id="openPolicyModalBtn" class="btn-ghost" type="button" title="利用規約・DB利用と著作権ポリシー">ポリシー確認</button>
       </div>
@@ -64,8 +65,6 @@
         </div>
 
         <button id="spOpenServiceModalBtn" class="btn-secondary" type="button">再生先設定</button>
-        <button id="spToggleSearchPanelBtn" class="btn-accent" type="button">検索を閉じる</button>
-        <button id="spAddShelfBtn" class="btn-primary" type="button">＋ 新しい棚を追加</button>
         <button id="spWallpaperBtn" class="btn-secondary" type="button">背景設定</button>
         <button id="spShelfSettingsBtn" class="btn-secondary" type="button">棚の設定</button>
         <button id="spOpenBackupModalBtn" class="btn-secondary" type="button">データ入出力・DB削除</button>
@@ -96,9 +95,18 @@
           <button id="moveShelfNextBtn" class="btn-ghost shelf-order-btn" type="button" title="現在の棚を右へ移動">右へ移動 →</button>
         </div>
         <div class="shelf-management-group">
+          <button id="addShelfBtn" class="btn-primary" type="button">＋ 新しい棚を作る</button>
           <button id="renameShelfBtn" class="btn-secondary" type="button" title="現在の棚の名前を変更">棚名を変更</button>
           <button id="deleteShelfBtn" class="btn-ghost btn-danger" type="button" title="現在の棚を削除">棚を削除</button>
         </div>
+      </div>
+      <div class="cover-size-setting">
+        <label for="coverScaleInput">ジャケットサイズ</label>
+        <div class="cover-size-control">
+          <input id="coverScaleInput" type="range" min="60" max="150" step="5" value="100" />
+          <output id="coverScaleValue" for="coverScaleInput">100%</output>
+        </div>
+        <p class="wallpaper-settings-note">サイズに合わせて棚に並ぶ枚数も自動調整します。</p>
       </div>
     </section>
 
@@ -123,6 +131,11 @@
         <span id="moveModeDesc">移動先のジャケットをタップするとその位置へ移動します。</span>
       </div>
       <button id="cancelMoveModeBtn" class="btn-secondary btn-small" type="button">移動をやめる</button>
+    </div>
+
+    <!-- 検索エリアの開閉操作はパネル外に置き、閉じた状態でも再表示できるようにする -->
+    <div class="search-panel-toolbar">
+      <button id="toggleSearchPanelBtn" class="btn-ghost" type="button" aria-expanded="true" aria-controls="searchPanel">検索を隠す</button>
     </div>
 
     <!-- 検索＆追加エリア（開閉可能） -->
@@ -181,7 +194,7 @@
     <div class="modal-backdrop"></div>
     <div class="modal-card modal-card-wide">
       <h2 id="consentModalTitle">ご利用前の確認（ローカルDB・著作権ポリシー）</h2>
-      <p class="modal-desc">My Record Shelf v6.8 をご利用いただくにあたり、以下の内容をご確認ください。</p>
+      <p class="modal-desc">コレタナ v6.9 をご利用いただくにあたり、以下の内容をご確認ください。</p>
 
       <div class="policy-box">
         <h3>1. データの保存について</h3>
@@ -429,7 +442,7 @@
   </div>
 
   <!-- すべてのモーダル要素を構築してからアプリ本体を実行する -->
-  <script src="db.js?v=6.7"></script>
-  <script src="app.js?v=6.8"></script>
+  <script src="db.js?v=6.9"></script>
+  <script src="app.js?v=6.9"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const APP_VERSION = "v6.8";
+const APP_VERSION = "v6.9";
 
 // 安全な localStorage ラッパー（プライベートモードや制限環境での例外防止）
 const memoryStorage = new Map();
@@ -36,6 +36,7 @@ const STORAGE_KEY_THEME = "record_shelf_theme_v1";
 const STORAGE_KEY_SEARCH_OPEN = "record_shelf_search_open_v3";
 const STORAGE_KEY_WALLPAPER_OPEN = "record_shelf_wallpaper_open_v1";
 const STORAGE_KEY_SHELF_SETTINGS_OPEN = "record_shelf_settings_open_v1";
+const STORAGE_KEY_COVER_SCALE = "record_shelf_cover_scale_v1";
 
 const PRESET_SERVICES = [
   { id: "spotify", name: "Spotify", template: "https://open.spotify.com/search/{query}" },
@@ -58,8 +59,6 @@ const closeSpMenuBtn = document.getElementById("closeSpMenuBtn");
 const spThemeSelect = document.getElementById("spThemeSelect");
 const spServiceSelect = document.getElementById("spServiceSelect");
 const spOpenServiceModalBtn = document.getElementById("spOpenServiceModalBtn");
-const spToggleSearchPanelBtn = document.getElementById("spToggleSearchPanelBtn");
-const spAddShelfBtn = document.getElementById("spAddShelfBtn");
 const spOpenBackupModalBtn = document.getElementById("spOpenBackupModalBtn");
 const spOpenPolicyModalBtn = document.getElementById("spOpenPolicyModalBtn");
 
@@ -67,6 +66,8 @@ const openServiceModalBtn = document.getElementById("openServiceModalBtn");
 const toggleSearchPanelBtn = document.getElementById("toggleSearchPanelBtn");
 const searchPanel = document.getElementById("searchPanel");
 const addShelfBtn = document.getElementById("addShelfBtn");
+const coverScaleInput = document.getElementById("coverScaleInput");
+const coverScaleValue = document.getElementById("coverScaleValue");
 const openBackupModalBtn = document.getElementById("openBackupModalBtn");
 const openPolicyModalBtn = document.getElementById("openPolicyModalBtn");
 const renameShelfBtn = document.getElementById("renameShelfBtn");
@@ -305,8 +306,6 @@ function closeSpMenuModal() {
 function syncControlsToSpModal() {
   spThemeSelect.value = themeSelect.value;
   spServiceSelect.value = serviceSelect.value;
-  const isOpen = !searchPanel.classList.contains("collapsed");
-  spToggleSearchPanelBtn.textContent = isOpen ? "検索を閉じる" : "＋ 曲を追加・検索";
 }
 
 // カスタム再生先サービスの読み込み・描画
@@ -403,14 +402,12 @@ function applyTheme(theme) {
 function applySearchPanelState(isOpen) {
   if (isOpen) {
     searchPanel.classList.remove("collapsed");
-    toggleSearchPanelBtn.textContent = "検索を閉じる";
+    toggleSearchPanelBtn.textContent = "検索を隠す";
     toggleSearchPanelBtn.setAttribute("aria-expanded", "true");
-    spToggleSearchPanelBtn.textContent = "検索を閉じる";
   } else {
     searchPanel.classList.add("collapsed");
     toggleSearchPanelBtn.textContent = "＋ 曲を追加・検索";
     toggleSearchPanelBtn.setAttribute("aria-expanded", "false");
-    spToggleSearchPanelBtn.textContent = "＋ 曲を追加・検索";
   }
 }
 
@@ -455,6 +452,9 @@ async function createNewShelfFlow() {
   renderTabs();
   await loadAndRenderShelf();
   renderSearchResults();
+  // 棚を作成したら設定パネルを閉じ、棚の表示に戻す。
+  safeStorageSet(STORAGE_KEY_SHELF_SETTINGS_OPEN, "false");
+  applyShelfSettingsState(false);
 }
 
 // 初期データ（DB空時・初期化時）
@@ -681,6 +681,13 @@ async function init() {
   const initialSearchOpen = savedSearchOpen === null ? true : savedSearchOpen === "true";
   applySearchPanelState(initialSearchOpen);
 
+  const savedCoverScale = safeStorageGet(STORAGE_KEY_COVER_SCALE);
+  applyCoverScale(savedCoverScale === null ? 100 : savedCoverScale);
+  coverScaleInput.addEventListener("input", () => {
+    applyCoverScale(coverScaleInput.value, true);
+    safeStorageSet(STORAGE_KEY_COVER_SCALE, String(coverScale));
+  });
+
   const savedWallpaperOpen = safeStorageGet(STORAGE_KEY_WALLPAPER_OPEN);
   const initialWallpaperOpen = savedWallpaperOpen === "true";
   applyWallpaperSettingsState(initialWallpaperOpen);
@@ -718,11 +725,6 @@ async function init() {
     }
   };
   toggleSearchPanelBtn.addEventListener("click", onToggleSearch);
-  spToggleSearchPanelBtn.addEventListener("click", () => {
-    closeSpMenuModal();
-    onToggleSearch();
-  });
-
   menuModalBtn.addEventListener("click", openSpMenuModal);
   closeSpMenuBackdrop.addEventListener("click", closeSpMenuModal);
   closeSpMenuBtn.addEventListener("click", closeSpMenuModal);
@@ -832,7 +834,19 @@ async function loadAndRenderShelf() {
   renderShelf();
 }
 
-// 画面幅に応じた1段あたりの列数決定
+// ジャケット表示倍率。棚の保存データには触れず、ブラウザ設定として保持する。
+let coverScale = 100;
+
+function applyCoverScale(value, shouldRender = false) {
+  const numeric = Number(value);
+  coverScale = Number.isFinite(numeric) ? Math.min(150, Math.max(60, Math.round(numeric / 5) * 5)) : 100;
+  document.documentElement.style.setProperty("--jacket-scale", String(coverScale / 100));
+  if (coverScaleInput) coverScaleInput.value = String(coverScale);
+  if (coverScaleValue) coverScaleValue.textContent = `${coverScale}%`;
+  if (shouldRender && isAppBooted) renderShelf();
+}
+
+// 画面幅とジャケット倍率に応じた1段あたりの列数決定
 function getColumnsCount() {
   // 棚本体の幅を優先し、描画直後などで幅が未確定なら親要素を参照する。
   const width = Math.round(
@@ -842,10 +856,13 @@ function getColumnsCount() {
     window.innerWidth ||
     360
   );
-  if (width < 460) return 2;
-  if (width < 700) return 3;
-  if (width < 920) return 4;
-  return 5;
+  let baseColumns = 2;
+  if (width >= 920) baseColumns = 5;
+  else if (width >= 700) baseColumns = 4;
+  else if (width >= 460) baseColumns = 3;
+
+  // 100%を従来の列数とし、縮小時は列数を増やし、拡大時は減らす。
+  return Math.max(1, Math.round(baseColumns * 100 / coverScale));
 }
 
 // 棚ごとの壁紙を適用。旧データの "cover" は互換性のため「フィット」として扱う。
@@ -1054,6 +1071,7 @@ function createJacketCard(item) {
     img.alt = item.title;
     img.loading = "lazy";
     img.decoding = "async";
+    img.fetchPriority = "low";
     img.onload = () => {
       if (configuredAspect === "auto" && img.naturalWidth && img.naturalHeight) {
         const dynamicAspect = clampAspectRatio(img.naturalWidth, img.naturalHeight);
@@ -1347,10 +1365,6 @@ moveShelfPrevBtn.addEventListener("click", () => moveActiveShelfBy(-1));
 moveShelfNextBtn.addEventListener("click", () => moveActiveShelfBy(1));
 
 addShelfBtn.addEventListener("click", createNewShelfFlow);
-spAddShelfBtn.addEventListener("click", async () => {
-  closeSpMenuModal();
-  await createNewShelfFlow();
-});
 
 renameShelfBtn.addEventListener("click", async () => {
   const target = shelves.find((s) => s.id === activeShelfId);
@@ -2044,6 +2058,9 @@ async function openCoverPicker(rg, title, artist, previewImage) {
       button.className = "cover-candidate";
       const image = document.createElement("img");
       image.src = imageUrl; image.alt = `${title} ジャケット候補 ${index + 1}`;
+      image.loading = "lazy";
+      image.decoding = "async";
+      image.fetchPriority = "low";
       const caption = document.createElement("span");
       caption.textContent = `候補 ${index + 1}${im.comment ? `：${im.comment}` : ""}`;
       button.append(image, caption);
@@ -2128,6 +2145,9 @@ function renderSearchResults() {
       thumbImg.className = "result-thumb";
       thumbImg.src = coverUrl;
       thumbImg.alt = title;
+      thumbImg.loading = "lazy";
+      thumbImg.decoding = "async";
+      thumbImg.fetchPriority = "low";
       thumbImg.onerror = () => {
         const fallbackThumb = document.createElement("div");
         fallbackThumb.className = "result-thumb";

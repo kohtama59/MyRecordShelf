@@ -1,4 +1,4 @@
-const APP_VERSION = "v6.9";
+const APP_VERSION = "v7.0";
 
 // 安全な localStorage ラッパー（プライベートモードや制限環境での例外防止）
 const memoryStorage = new Map();
@@ -165,6 +165,8 @@ const backupModal = document.getElementById("backupModal");
 const closeBackupBackdrop = document.getElementById("closeBackupBackdrop");
 const closeBackupBtn = document.getElementById("closeBackupBtn");
 const backupStats = document.getElementById("backupStats");
+const exportShelfList = document.getElementById("exportShelfList");
+const selectAllExportShelvesBtn = document.getElementById("selectAllExportShelvesBtn");
 const exportJsonBtn = document.getElementById("exportJsonBtn");
 const importModeSelect = document.getElementById("importModeSelect");
 const importJsonInput = document.getElementById("importJsonInput");
@@ -204,6 +206,7 @@ let editPreviewUrl = null;
 let draggedItemId = null;
 let isDragging = false;
 let clearLocalImageFlag = false;
+let selectedExportShelfIds = new Set();
 
 // Safari ブラウザ判定（iOS / iPadOS / macOS Safari）
 function isSafariBrowser() {
@@ -231,6 +234,12 @@ function sanitizeHttpUrl(raw) {
 
 function isSafeImageDataUrl(value) {
   return typeof value === "string" && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+$/i.test(value);
+}
+
+// IndexedDBにはFileではなくBlobとして保存し、編集・移動時の画像保持を安定させる。
+function toStoredImageBlob(file) {
+  if (!(file instanceof Blob)) return null;
+  return new Blob([file], { type: file.type || "application/octet-stream" });
 }
 
 // 縦横比のサニタイズ＆画像自然比率計算
@@ -2326,7 +2335,7 @@ customForm.addEventListener("submit", async (e) => {
     customUrl: validCustomUrl,
     aspectRatio,
     detectedAspect,
-    imageBlob: file,
+    imageBlob: toStoredImageBlob(file),
     order: 0,
     createdAt: Date.now()
   };
@@ -2471,7 +2480,7 @@ editForm.addEventListener("submit", async (e) => {
 
   const newFile = editImageInput.files[0];
   if (newFile) {
-    targetItem.imageBlob = newFile;
+    targetItem.imageBlob = toStoredImageBlob(newFile);
     targetItem.detectedAspect = await detectImageAspectFromFile(newFile);
   } else if (clearLocalImageFlag) {
     targetItem.imageBlob = null;
@@ -2691,7 +2700,7 @@ function formatBytes(bytes) {
 }
 
 async function refreshBackupStats() {
-  const allShelves = await dbGetAll(STORE_SHELVES);
+  const allShelves = (await dbGetAll(STORE_SHELVES)).sort(compareShelfOrder);
   const allItems = await dbGetAll(STORE_ITEMS);
   let customImgCount = 0;
   let customImgBytes = 0;
@@ -2705,11 +2714,53 @@ async function refreshBackupStats() {
 
   backupStats.textContent =
     `棚: ${allShelves.length}件 / ジャケット: ${allItems.length}件 / 自前画像: ${customImgCount}枚（元サイズ合計 約${formatBytes(customImgBytes)}）`;
+
+  // 初回表示・棚構成変更後は全棚を選択。モーダルを開き直した場合は現在の選択を維持。
+  if (selectedExportShelfIds.size === 0 || [...selectedExportShelfIds].every((id) => allShelves.some((s) => s.id === id)) === false) {
+    selectedExportShelfIds = new Set(allShelves.map((s) => s.id));
+  }
+  renderExportShelfChoices(allShelves);
 }
+
+function renderExportShelfChoices(allShelves) {
+  exportShelfList.replaceChildren();
+  allShelves.forEach((shelf) => {
+    const label = document.createElement("label");
+    label.className = "export-shelf-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selectedExportShelfIds.has(shelf.id);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedExportShelfIds.add(shelf.id);
+      else selectedExportShelfIds.delete(shelf.id);
+      updateExportSelectionControls(allShelves.length);
+    });
+    const name = document.createElement("span");
+    name.textContent = shelf.name;
+    label.append(checkbox, name);
+    exportShelfList.appendChild(label);
+  });
+  updateExportSelectionControls(allShelves.length);
+}
+
+function updateExportSelectionControls(total) {
+  const count = selectedExportShelfIds.size;
+  exportJsonBtn.disabled = count === 0;
+  selectAllExportShelvesBtn.textContent = count === total ? "すべて解除" : "すべて選択";
+  selectAllExportShelvesBtn.disabled = total === 0;
+}
+
+selectAllExportShelvesBtn.addEventListener("click", async () => {
+  const allShelves = (await dbGetAll(STORE_SHELVES)).sort(compareShelfOrder);
+  if (selectedExportShelfIds.size === allShelves.length) selectedExportShelfIds.clear();
+  else selectedExportShelfIds = new Set(allShelves.map((s) => s.id));
+  renderExportShelfChoices(allShelves);
+});
 
 async function openBackupModal() {
   importJsonInput.value = "";
   importStatus.textContent = "";
+  selectedExportShelfIds = new Set();
   await refreshBackupStats();
   backupModal.classList.remove("hidden");
 }
@@ -2732,8 +2783,26 @@ exportJsonBtn.addEventListener("click", async () => {
   exportJsonBtn.textContent = "書き出し中...";
 
   try {
-    const allShelves = await dbGetAll(STORE_SHELVES);
-    const allItems = await dbGetAll(STORE_ITEMS);
+    const allShelves = (await dbGetAll(STORE_SHELVES))
+      .filter((shelf) => selectedExportShelfIds.has(shelf.id))
+      .sort(compareShelfOrder);
+    if (allShelves.length === 0) {
+      throw new Error("書き出す棚を1つ以上選択してください。");
+    }
+    const selectedIds = new Set(allShelves.map((shelf) => shelf.id));
+    const allItems = (await dbGetAll(STORE_ITEMS))
+      .filter((item) => selectedIds.has(item.shelfId));
+
+    // JSON内も棚順・棚内の表示順に整列し、他アプリや旧版で扱う場合も順序を読み取りやすくする。
+    const shelfOrderMap = new Map(allShelves.map((shelf, index) => [shelf.id, index]));
+    allItems.sort((a, b) => {
+      const shelfDiff = (shelfOrderMap.get(a.shelfId) ?? 0) - (shelfOrderMap.get(b.shelfId) ?? 0);
+      if (shelfDiff) return shelfDiff;
+      const orderA = Number.isFinite(Number(a.order)) ? Number(a.order) : Number.MAX_SAFE_INTEGER;
+      const orderB = Number.isFinite(Number(b.order)) ? Number(b.order) : Number.MAX_SAFE_INTEGER;
+      if (orderA !== orderB) return orderA - orderB;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
 
     let customImgCount = 0;
     const serializedItems = [];
@@ -2802,7 +2871,7 @@ exportJsonBtn.addEventListener("click", async () => {
     console.error("Backup export failed:", err);
     importStatus.textContent = err?.message || "書き出し中にエラーが発生しました。";
   } finally {
-    exportJsonBtn.disabled = false;
+    updateExportSelectionControls(exportShelfList.querySelectorAll("input[type=checkbox]").length);
     exportJsonBtn.textContent = prevLabel;
   }
 });
@@ -2914,7 +2983,35 @@ importJsonInput.addEventListener("change", async () => {
 
       const combinedItems = [...existingItems];
       const itemsToAdd = [];
-      for (const importedItem of normalizedItems) {
+      const nextOrderByShelf = new Map();
+      existingShelves.forEach((shelf) => {
+        const shelfItems = existingItems.filter((item) => item.shelfId === shelf.id);
+        const maxOrder = shelfItems.reduce((max, item) => {
+          const order = Number.isFinite(Number(item.order)) ? Number(item.order) : -1;
+          return Math.max(max, order);
+        }, -1);
+        nextOrderByShelf.set(shelf.id, maxOrder + 1);
+      });
+
+      // バックアップの棚順・棚内順に処理。重複は既存を残し、新規分だけを末尾へ元の相対順で追加する。
+      const importedShelfOrder = new Map(normalizedShelves
+        .slice()
+        .sort(compareShelfOrder)
+        .map((shelf, index) => [shelf.id, index]));
+      const orderedImportedItems = normalizedItems
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => {
+          const shelfDiff = (importedShelfOrder.get(a.item.shelfId) ?? 0) -
+            (importedShelfOrder.get(b.item.shelfId) ?? 0);
+          if (shelfDiff) return shelfDiff;
+          const orderA = Number.isFinite(Number(a.item.order)) ? Number(a.item.order) : Number.MAX_SAFE_INTEGER;
+          const orderB = Number.isFinite(Number(b.item.order)) ? Number(b.item.order) : Number.MAX_SAFE_INTEGER;
+          if (orderA !== orderB) return orderA - orderB;
+          const createdDiff = (a.item.createdAt || 0) - (b.item.createdAt || 0);
+          return createdDiff || a.index - b.index;
+        });
+
+      for (const { item: importedItem } of orderedImportedItems) {
         const targetShelfId = shelfMap.get(importedItem.shelfId) || fallbackShelfId;
         const isDuplicate = combinedItems.some((existing) => {
           if (existing.shelfId !== targetShelfId) return false;
@@ -2924,12 +3021,14 @@ importJsonInput.addEventListener("change", async () => {
         });
         if (isDuplicate) continue;
 
+        const nextOrder = nextOrderByShelf.has(targetShelfId) ? nextOrderByShelf.get(targetShelfId) : 0;
         const newItem = {
           ...importedItem,
           id: makeBackupId("item", itemsToAdd.length),
           shelfId: targetShelfId,
-          order: combinedItems.filter((item) => item.shelfId === targetShelfId).length
+          order: nextOrder
         };
+        nextOrderByShelf.set(targetShelfId, nextOrder + 1);
         itemsToAdd.push(newItem);
         combinedItems.push(newItem);
       }
@@ -2965,7 +3064,7 @@ importJsonInput.addEventListener("change", async () => {
     await refreshBackupStats();
     importStatus.textContent = mode === "replace"
       ? `復元が完了しました（棚 ${shelves.length}件／ジャケット ${normalizedItems.length}件）。`
-      : `追加・統合が完了しました（棚 ${shelves.length}件／新規ジャケット ${importedNewItemCount}件）。既存の同名棚の壁紙は、未設定の場合のみ補完しました。`;
+      : `追加・統合が完了しました（棚 ${shelves.length}件／新規ジャケット ${importedNewItemCount}件）。既存の同名棚の壁紙は、未設定の場合のみ補完しました。新規ジャケットはバックアップ内の順番で末尾に追加しました。`;
   } catch (err) {
     console.error("Backup import failed:", err);
     importStatus.textContent = databaseCommitted

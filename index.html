@@ -7,14 +7,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=WDXL+Lubrifont+JP+N&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6.9" />
+  <link rel="stylesheet" href="style.css?v=7.0" />
 </head>
 <body>
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-row">
         <div class="brand">
-          <h1><span class="brand-name">コレタナ</span> <span class="version-badge">v6.9</span></h1>
+          <h1><span class="brand-name">コレタナ</span> <span class="version-badge">v7.0</span></h1>
           <span class="subtitle">Local Music Collection</span>
         </div>
         <button id="menuModalBtn" class="menu-modal-btn" type="button" aria-label="メニューを開く">
@@ -194,7 +194,7 @@
     <div class="modal-backdrop"></div>
     <div class="modal-card modal-card-wide">
       <h2 id="consentModalTitle">ご利用前の確認（ローカルDB・著作権ポリシー）</h2>
-      <p class="modal-desc">コレタナ v6.9 をご利用いただくにあたり、以下の内容をご確認ください。</p>
+      <p class="modal-desc">コレタナ v7.0 をご利用いただくにあたり、以下の内容をご確認ください。</p>
 
       <div class="policy-box">
         <h3>1. データの保存について</h3>
@@ -395,7 +395,12 @@
           <strong>⚠ 注意：</strong>自前画像を大量に登録している場合、画像データもJSONに含まれるためファイルサイズが大きくなります。読み込み時の動作やメモリ使用量にご注意ください。
         </div>
         <div id="backupStats" class="backup-stats">現在のデータ量を確認中...</div>
-        <button type="button" id="exportJsonBtn" class="btn-accent">JSONファイルを書き出す</button>
+        <div class="export-shelf-heading">
+          <strong>書き出す棚</strong>
+          <button type="button" id="selectAllExportShelvesBtn" class="btn-ghost btn-small">すべて解除</button>
+        </div>
+        <div id="exportShelfList" class="export-shelf-list" aria-label="書き出す棚の選択"></div>
+        <button type="button" id="exportJsonBtn" class="btn-accent">選択した棚をJSONで書き出す</button>
       </div>
 
       <hr class="modal-divider" />
@@ -442,7 +447,7 @@
   </div>
 
   <!-- すべてのモーダル要素を構築してからアプリ本体を実行する -->
-  <script src="db.js?v=6.9"></script>
-  <script src="app.js?v=6.9"></script>
+  <script src="db.js?v=7.0"></script>
+  <script src="app.js?v=7.0"></script>
 </body>
 </html>

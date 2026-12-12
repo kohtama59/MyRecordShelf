@@ -1004,6 +1004,51 @@ button:disabled {
   color: var(--text-sub);
 }
 
+.export-shelf-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+}
+
+.export-shelf-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border-card);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.export-shelf-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--text-main);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.export-shelf-option:hover {
+  background: var(--bg-panel);
+}
+
+.export-shelf-option input {
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.export-shelf-option span {
+  overflow-wrap: anywhere;
+}
+
 .sp-menu-list {
   display: flex;
   flex-direction: column;
